@@ -25,22 +25,30 @@ export function findAvailableTableGroups(
   tables: readonly TableSnapshot[],
   connections: readonly TableConnection[]
 ): AvailableTableGroup[] {
+  return partitionAvailableTables(tables, connections).map(summarizeTablePartition);
+}
+
+/** Independent workload with no available-table edges to other partitions. */
+export interface TableWorkloadPartition {
+  readonly tables: readonly TableSnapshot[];
+}
+
+/** Validate globally before splitting; preserve existing DFS and input order. */
+export function partitionAvailableTables(
+  tables: readonly TableSnapshot[],
+  connections: readonly TableConnection[]
+): TableWorkloadPartition[] {
   const { byNumber, neighbors } = validateAndBuildTableGraph(tables, connections);
   const visited = new Set<number>();
-  const groups: AvailableTableGroup[] = [];
+  const partitions: TableWorkloadPartition[] = [];
   for (const table of tables) {
     if (table.status !== 'available' || visited.has(table.number)) continue;
-
-    const group: AvailableTableGroup = { tableNumbers: [], totalCapacity: 0 };
+    const members: TableSnapshot[] = [];
     const stack = [table.number];
     visited.add(table.number);
     while (stack.length > 0) {
       const number = stack.pop()!;
-      group.tableNumbers.push(number);
-      group.totalCapacity += byNumber.get(number)!.capacity;
-      if (!Number.isSafeInteger(group.totalCapacity)) {
-        throw new InvalidTableLayoutError('Group capacity exceeds the safe integer range.');
-      }
+      members.push({ ...byNumber.get(number)! });
       for (const neighbor of neighbors.get(number)!) {
         if (!visited.has(neighbor) && byNumber.get(neighbor)!.status === 'available') {
           visited.add(neighbor);
@@ -48,9 +56,22 @@ export function findAvailableTableGroups(
         }
       }
     }
-    groups.push(group);
+    partitions.push({ tables: members });
   }
-  return groups;
+  return partitions;
+}
+
+/** Pure partition-local computation, suitable for independent execution. */
+export function summarizeTablePartition(partition: TableWorkloadPartition): AvailableTableGroup {
+  const group: AvailableTableGroup = { tableNumbers: [], totalCapacity: 0 };
+  for (const table of partition.tables) {
+    group.tableNumbers.push(table.number);
+    group.totalCapacity += table.capacity;
+    if (!Number.isSafeInteger(group.totalCapacity)) {
+      throw new InvalidTableLayoutError('Group capacity exceeds the safe integer range.');
+    }
+  }
+  return group;
 }
 
 function validateAndBuildTableGraph(
