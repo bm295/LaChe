@@ -1,5 +1,5 @@
 import { Injectable, Inject, NotFoundException } from '@nestjs/common';
-import { InMemoryMenuRepository } from '../adapters/persistence/in-memory-menu.repository.ts';
+import { MenuRepository, MENU_REPOSITORY } from './ports/menu.repository.ts';
 import { BillSummary, calculateBill } from '../domain/billing-calculator.ts';
 import { IngredientAvailability, calculateMaximumPortions } from '../domain/batch-size-calculator.ts';
 import { findMostOrderedMenuItem, MenuItemOrder, MostOrderedMenuItem, ReportingPeriod } from '../domain/most-ordered-menu-item.ts';
@@ -7,7 +7,7 @@ import { AvailableTableGroup, findAvailableTableGroups, TableConnection, TableSn
 
 @Injectable()
 export class RestaurantService {
-  public constructor(@Inject(InMemoryMenuRepository) private readonly menuRepository: InMemoryMenuRepository) {}
+  public constructor(@Inject(MENU_REPOSITORY) private readonly menuRepository: MenuRepository) {}
   public calculateBill(subtotal: number, discountRate = 0, maximumDiscount = 0): BillSummary { return calculateBill(subtotal, 0.1, 0.08, discountRate, maximumDiscount); }
   public calculateMaximumPortions(ingredients: IngredientAvailability[]): number {
     return calculateMaximumPortions(ingredients);
